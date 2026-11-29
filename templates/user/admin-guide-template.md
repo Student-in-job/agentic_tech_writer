@@ -33,7 +33,9 @@ unit: single
 What admins can do, how to reach the admin area, prerequisites.
 
 ## 2. Initial setup / configuration
-First-time configuration steps, with screenshots where there is a UI.
+First-time configuration steps, with screenshots where there is a UI. Screenshots are supplied
+by the operator and stored in `images/<doc-stem>/` next to this document (AGENTS.md → *Images —
+screenshots and generated pictures*).
 
 ## 3. Roles & permissions
 | Role | Can do | Cannot do | Assigned to |

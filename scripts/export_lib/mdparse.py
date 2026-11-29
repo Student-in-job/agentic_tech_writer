@@ -9,8 +9,11 @@ Blocks (dicts with key "t"):
   list    {"ordered", "items": [{"inl", "children": [list-blocks]}]}
   quote   {"kind": NOTE|IMPORTANT|WARNING|TIP|CAUTION|None, "blocks"}
   hr      {}
+  image   {"alt", "src", "caption"}     a line that is only ![alt](src); an all-italic line right
+                                        under it is the picture's caption (inline spans or None)
 
-Inline = list of spans: {"text", "b", "i", "code", "href", "wiki"}.
+Inline = list of spans: {"text", "b", "i", "code", "href", "wiki"}; an image met inside running
+text is a span with "img" = its source path and "text" = its alt.
 """
 from __future__ import annotations
 
@@ -22,6 +25,8 @@ _ITEM = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$")
 _HR = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 _SEP = re.compile(r"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$")
 _ALERT = re.compile(r"^\[!(\w+)\]\s*(.*)$")
+_IMAGE = re.compile(r'^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)\s*$')
+_CAPTION = re.compile(r"^\s*(?:\*([^*]+)\*|_([^_]+)_)\s*$")
 
 _TOKEN = re.compile(
     r"\\([\\`*_\[\]|<>#~])"                                   # 1 escape
@@ -32,6 +37,7 @@ _TOKEN = re.compile(
     r"|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])"             # 8 italic *
     r"|(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])"               # 9 italic _
     r"|~~(.+?)~~"                                             # 10 strike (rendered plain)
+    r"|!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)"          # 11,12 image inside text
 )
 
 
@@ -62,6 +68,8 @@ def parse_inline(text: str, b=False, i=False, href=None) -> list[dict]:
             out.extend(parse_inline(m.group(9), b, True, href))
         elif m.group(10) is not None:
             out.extend(parse_inline(m.group(10), b, i, href))
+        elif m.group(12) is not None:
+            out.append(dict(span(m.group(11), b, i, href=href), img=m.group(12)))
         pos = m.end()
     if pos < len(text):
         out.append(span(text[pos:], b, i, href=href))
@@ -172,6 +180,16 @@ def _blocks(lines: list[str], counter: dict) -> list[dict]:
             block, i = _list(lines, i)
             out.append(block)
             continue
+        m = _IMAGE.match(line)
+        if m:
+            caption = None
+            i += 1
+            cm = _CAPTION.match(lines[i]) if i < n else None
+            if cm:
+                caption = parse_inline((cm.group(1) or cm.group(2)).strip())
+                i += 1
+            out.append({"t": "image", "alt": m.group(1).strip(), "src": m.group(2), "caption": caption})
+            continue
         para = [line.strip()]
         i += 1
         while i < n and lines[i].strip() and not _starts_block(lines, i):
@@ -184,7 +202,7 @@ def _blocks(lines: list[str], counter: dict) -> list[dict]:
 def _starts_block(lines: list[str], i: int) -> bool:
     s = lines[i]
     return bool(_FENCE.match(s) or _HEAD.match(s) or _HR.match(s) or s.lstrip().startswith(">")
-                or _ITEM.match(s) or _is_table_start(lines, i))
+                or _ITEM.match(s) or _IMAGE.match(s) or _is_table_start(lines, i))
 
 
 def _list(lines: list[str], i: int) -> tuple[dict, int]:

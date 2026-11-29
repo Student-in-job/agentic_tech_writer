@@ -24,6 +24,11 @@ they render inline in Markdown, Confluence, and Notion.
   `flowchart`, or embed an image exported from a BPMN tool and commit the `.bpmn` source
   beside the doc. State which one you used.
 - Keep diagrams readable: split large ones rather than one giant graph.
+- **Never start a node label with `1. ` or `1) `** (a number followed by a dot or bracket and a
+  space): Mermaid parses it as a Markdown list and draws the node **empty** — the diagram stays
+  syntactically valid, so only a look at the rendered picture reveals it. Write `Шаг 1. …`.
+- A diagram is done only after it has been **rendered and looked at**; exports embed it as a
+  pre-rendered picture and stop when the picture has no labels (`/docs-export`, export rule).
 - Label edges with the real protocol/contract (`HTTPS/JSON`, `Kafka`, `gRPC`) when known.
 - Each diagram maps to its numbered section in
   [`templates/project-doc-template.md`](../../../templates/project-doc-template.md).

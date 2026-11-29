@@ -1,6 +1,6 @@
 ---
 name: tech-writer
-description: Primary role agent — Analyst + Technical Writer. Use to produce or update a project's structured technical documentation end to end: understand business requirements, analyze the code, build the mandatory diagrams, and fill the canonical cross-project template. Orchestrates the code-analyst and analyst sub-roles.
+description: "Primary role agent — Analyst + Technical Writer. Use to produce or update a project's structured technical documentation end to end: understand business requirements, analyze the code, build the mandatory diagrams, and fill the canonical cross-project template. Orchestrates the code-analyst and analyst sub-roles."
 tools: Read, Grep, Glob, Write, Edit, WebFetch, WebSearch
 model: inherit
 ---

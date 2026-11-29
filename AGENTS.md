@@ -93,7 +93,8 @@ Concrete decisions this workspace is set up around:
   drift against code. Work-in-progress lives in [`drafts/`](drafts/).
 - **Supported code stacks** (entry-point / endpoint analysis): PHP **Laravel**,
   Java **Quarkus**, Java **Spring**, Python **FastAPI**, TypeScript **Vue.js**
-  (Vue = frontend entry points). Each has a knowledge-base under
+  (Vue = frontend entry points), C# **.NET** (ASP.NET Core, Worker Service, WinForms —
+  desktop entry points = operator actions). Each has a knowledge-base under
   `.claude/skills/code-recon/knowledge/`; add new stacks with the **kb-author** skill.
 - **Mandatory diagrams** (Mermaid): **Context/C4**, **Block**, **BPMN**
   (flowchart approximation or embedded `.bpmn`), **Sequence**, **Flow/State**.
@@ -207,6 +208,62 @@ document (see [`publish/README.md`](publish/README.md) for the concrete spec):
    creating a duplicate. The map is state, kept out of the `.md` so documents stay clean.
 5. **Confirm** — report each page created/updated with its link; never publish without an
    explicit operator "go".
+
+### Images — screenshots and generated pictures
+
+A document can carry two kinds of pictures. They have different owners and live in different
+places — never mix them.
+
+| Kind | Who produces it | Where it lives | In Git |
+|------|-----------------|----------------|--------|
+| **Screenshot** (UI, a window, a report as the user sees it) | **the operator supplies the file** | next to the document: `images/<doc-stem>/` | follows `docs/` / `drafts/` (ignored in this repo) |
+| **Generated picture** (a rendered diagram: SVG / PNG / draw.io) | the publish / export scripts, from the Mermaid source in the `.md` | `out/export/` only; copied to the destination's `diagrams/` | never — `out/` is ignored |
+
+**Screenshots (operator-supplied)**
+
+- **Agents never create a screenshot.** Not by capturing a screen, not by drawing a mock-up, not
+  by generating an image, and not by reusing one from another product or version. A picture of a
+  UI that the operator did not supply is a fabricated record.
+- **Location** — a folder beside the document, keyed by the document's file name:
+  - approved: `docs/services/<service>/<category>/images/<doc-stem>/`
+    (`docs/projects/<project>/images/<doc-stem>/`, `docs/_shared/<category>/images/<doc-stem>/`);
+  - in progress: `drafts/images/<doc-stem>/`.
+  *Promote* moves the folder together with its document and renames it if the file name changes.
+- **File name** — `<NN>-<what-it-shows>.<ext>`: two-digit order of appearance, lower-case Latin
+  kebab-case, no spaces or Cyrillic (the name becomes an attachment name in the KB).
+  Example: `images/user-guide/03-package-list.png`. PNG for UI; JPEG only for photographs.
+- **Reference** — standard Markdown with a relative path and a real description as alt text:
+  `![Список пакетов за операционный день](images/user-guide/03-package-list.png)`.
+  The alt text says what the reader should see; it is also the caption in exported documents.
+- **Missing screenshot** — where a template asks for one and none was supplied, leave a visible
+  marker instead of inventing a picture, and list every marker under the document's open
+  questions:
+  `> [!NOTE] **Нужен скриншот:** <что должно быть на снимке> → images/<doc-stem>/<NN>-<slug>.png`
+- **The file is the operator's.** Keep the supplied original as is: no cropping, annotating,
+  redrawing or re-compressing in place. If a publish target needs another size, the script
+  resizes a copy in `out/export/`.
+- **Before a document with screenshots is approved or published, look at every picture.** Flag
+  to the operator — and do not publish until it is resolved — anything showing personal data
+  (ПИНФЛ, passport, phone, full name of a real client), credentials, tokens or internal
+  addresses. Screenshots must be taken on test data or masked by the operator.
+- **Staleness** — a screenshot describes one version of the UI. When `doc-watch` reports that the
+  screens it shows have changed, ask the operator for a new file; never patch the old one.
+
+**Generated pictures (diagrams)**
+
+- The **Mermaid block in the `.md` is the source**; SVG / PNG / draw.io files are derived output
+  and are regenerated on every publish or export. Never edit them by hand and never commit them.
+- They are rendered into `out/export/_diagram-cache/<service>/`, staged under
+  `out/export/<type>/<source>/…/diagrams/`, and delivered to `diagrams/` in the service folder
+  at the destination. Nothing generated is written into `docs/` or `drafts/`.
+- A diagram authored in another tool (a BPMN editor, draw.io) is **not** generated: its source
+  file and the exported picture are stored like a screenshot, in `images/<doc-stem>/`, source
+  file next to the picture.
+
+**At publish / export** — screenshots are embedded into the exported document (DOCX, PDF) or
+uploaded as attachments (Confluence, Notion), in the order they appear; the originals in
+`images/` are not altered. A document whose `images/` reference does not resolve to a file must
+stop the export with an error naming the missing file, not be published with a broken picture.
 
 ## Git Workflow & Versioning (tooling repo)
 
