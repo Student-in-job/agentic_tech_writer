@@ -7,7 +7,7 @@ grow to new stacks without rewriting `code-recon`.
 ## Files
 
 - [`_TEMPLATE.md`](_TEMPLATE.md) — canonical KB structure. Copy it for any new framework.
-- `laravel.md`, `quarkus.md`, `spring.md`, `fastapi.md`, `vue.md` — current KBs.
+- `laravel.md`, `quarkus.md`, `spring.md`, `fastapi.md`, `vue.md`, `dotnet.md` — current KBs.
 
 ## How to add a KB for a new framework
 

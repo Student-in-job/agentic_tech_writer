@@ -1,6 +1,6 @@
 ---
 name: code-recon
-description: Analyze a code repository (Laravel, Quarkus, Spring, FastAPI, or Vue.js) to detect its stack, entry points, and HTTP/async endpoints, then describe how it works and its key algorithms. Use when documenting a project, mapping endpoints, or answering "what are the entry points / how does this service work" for a repo.
+description: Analyze a code repository (Laravel, Quarkus, Spring, FastAPI, Vue.js, or .NET — ASP.NET Core / Worker / WinForms) to detect its stack, entry points, and HTTP/async endpoints, then describe how it works and its key algorithms. Use when documenting a project, mapping endpoints, or answering "what are the entry points / how does this service work" for a repo.
 ---
 
 # code-recon — repository technical analysis
@@ -30,6 +30,9 @@ Verify the guess against dependency manifests; the manifest wins on conflict:
 - `pom.xml` / `build.gradle` with `io.quarkus` → **Quarkus**; with `spring-boot` → **Spring**
 - `pyproject.toml` / `requirements.txt` with `fastapi` → **FastAPI**
 - `package.json` with `vue` → **Vue.js** (frontend)
+- `*.csproj` / `*.sln` → **.NET**; the project SDK and properties give the host type:
+  `Microsoft.NET.Sdk.Web` → ASP.NET Core, `Microsoft.NET.Sdk.Worker` → Worker Service,
+  `<UseWindowsForms>true</UseWindowsForms>` → WinForms desktop. Version = `<TargetFramework>`.
 
 Record the framework **version** from the manifest — conventions differ across major versions.
 
@@ -43,6 +46,7 @@ Load only the KB for the confirmed stack (progressive disclosure — do not read
 | Spring | [`knowledge/spring.md`](knowledge/spring.md) |
 | FastAPI | [`knowledge/fastapi.md`](knowledge/fastapi.md) |
 | Vue.js | [`knowledge/vue.md`](knowledge/vue.md) |
+| .NET (ASP.NET Core / Worker / WinForms) | [`knowledge/dotnet.md`](knowledge/dotnet.md) |
 
 The KB holds the detailed entry-point markers, routing/auth conventions, async/scheduling
 patterns, and common gotchas for that framework. If the detected **version** or a library
@@ -60,7 +64,9 @@ service → data access to describe the flow. Identify key algorithms, state mac
 retries, schedulers.
 
 ### Step 4 — Emit
-Return an endpoint table (matching template §6) plus notes for §7–9.
+Return an endpoint table (matching template §6) plus notes for §7–9. For a stack with no
+network-facing surface (e.g. a WinForms desktop app) the table lists **operator actions**
+instead — the KB says how to fill the columns.
 
 ## Output shape
 

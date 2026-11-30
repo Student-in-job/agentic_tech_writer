@@ -13,7 +13,7 @@ This is how the technical-writer role grows **without rewriting `code-recon`**.
 - Template: [`../code-recon/knowledge/_TEMPLATE.md`](../code-recon/knowledge/_TEMPLATE.md)
 - Authoring guide: [`../code-recon/knowledge/README.md`](../code-recon/knowledge/README.md)
 - Existing KBs to match in style: `laravel.md`, `quarkus.md`, `spring.md`, `fastapi.md`,
-  `vue.md` in the same folder.
+  `vue.md`, `dotnet.md` in the same folder.
 
 ## Procedure
 

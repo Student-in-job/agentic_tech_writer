@@ -1,11 +1,16 @@
 """Render parsed Markdown blocks into a standalone HTML page (used for PDF via headless Chrome).
 
-Diagrams are inlined as SVG, so the PDF keeps them as vectors.
+Diagrams are embedded as pre-rendered pictures (the 2x PNG made by export_lib.diagrams), never as
+inline SVG markup: what was rendered and checked is exactly what the PDF shows. Pictures the
+document itself refers to (`![alt](path)`, screenshots) are embedded the same way, from the file
+next to the document; a picture that is not there is shown as a red note, never silently dropped.
 """
 from __future__ import annotations
 
 import html
 import re
+import urllib.parse
+from pathlib import Path
 
 ALERT_LABELS = {"NOTE": "Примечание", "TIP": "Совет", "IMPORTANT": "Важно",
                 "WARNING": "Внимание", "CAUTION": "Осторожно"}
@@ -33,23 +38,50 @@ table.meta td:first-child { background: #eef2f7; font-weight: bold; width: 28%; 
 .alert .label { font-weight: bold; margin-bottom: 2pt; }
 .alert p { margin: 2pt 0; }
 figure { margin: 8pt 0 12pt; text-align: center; break-inside: avoid; }
-figure svg { max-width: 100%; height: auto; }
-figcaption { font-size: 8.5pt; color: #606060; font-style: italic; }
+/* a picture is never split across pages: it is scaled down to fit one page instead */
+figure img, figure svg { max-width: 100%; max-height: 232mm; height: auto; object-fit: contain; }
+/* a screenshot takes at most ~40% of the page height, so two of them with captions share a page */
+figure img.shot { border: 1px solid #c8cfd9; max-height: 100mm; }
+img.inline { max-width: 100%; vertical-align: middle; }
+figcaption { font-size: 8.5pt; color: #606060; font-style: italic; margin-top: 3pt; }
+.missing { color: #b3261e; font-style: italic; }
 a { color: #1155cc; } .wiki { font-style: italic; }
 .footer { margin-top: 18pt; font-size: 8pt; color: #707070; border-top: 1px solid #d5dbe5; padding-top: 4pt; }
 """
 
 
 class Ctx:
-    def __init__(self, resolve_link=None, diagrams=None):
+    def __init__(self, resolve_link=None, diagrams=None, base_dir=None):
         self.resolve_link = resolve_link or (lambda s: (None, None))
         self.diagrams = diagrams or {}
+        self.base_dir = Path(base_dir) if base_dir else None      # folder of the source document
         self.figure = 0
+
+
+def image_path(base_dir, src: str):
+    """Local file behind a Markdown image source, or None (remote URL / no such file)."""
+    if base_dir is None or re.match(r"^[a-z][a-z0-9+.-]*:", src, re.I):
+        return None
+    path = (Path(base_dir) / urllib.parse.unquote(src.split("#")[0].split("?")[0])).resolve()
+    return path if path.is_file() else None
+
+
+def _img_src(ctx: Ctx, src: str):
+    if re.match(r"^(https?|data):", src, re.I):
+        return src
+    path = image_path(ctx.base_dir, src)
+    return path.as_uri() if path else None
 
 
 def inline(ctx: Ctx, inl: list[dict]) -> str:
     out = []
     for s in inl:
+        if s.get("img"):
+            src = _img_src(ctx, s["img"])
+            out.append(f'<img class="inline" src="{html.escape(src, quote=True)}" '
+                       f'alt="{html.escape(s["text"], quote=True)}">' if src else
+                       f'<span class="missing">[рисунок не найден: {html.escape(s["img"])}]</span>')
+            continue
         text = s["text"]
         url = None
         if s.get("href") or s.get("wiki"):
@@ -98,9 +130,22 @@ def blocks_html(ctx: Ctx, blocks: list[dict]) -> str:
                 out.append(f"<pre><code>{html.escape(b['text'])}</code></pre>")
             else:
                 ctx.figure += 1
-                svg = re.sub(r"^<\?xml[^>]*\?>", "", d.svg.read_text(encoding="utf-8")).strip()
-                svg = svg.replace('id="dgm"', f'id="dgm{ctx.figure}"').replace("#dgm", f"#dgm{ctx.figure}")
-                out.append(f"<figure>{svg}<figcaption>Схема {ctx.figure}. {html.escape(d.title)}</figcaption></figure>")
+                # Export rule: the diagram goes in as the pre-rendered picture (PNG, 2x), not as
+                # inline SVG markup — page CSS, fonts or id clashes cannot change what was rendered.
+                pic = d.png if getattr(d, "png", None) is not None and d.png.exists() else d.svg
+                width = f' width="{d.width}"' if getattr(d, "width", 0) else ""
+                out.append(f'<figure><img src="{html.escape(pic.resolve().as_uri())}"{width} '
+                           f'alt="{html.escape(d.title)}">'
+                           f"<figcaption>Схема {ctx.figure}. {html.escape(d.title)}</figcaption></figure>")
+        elif t == "image":
+            src = _img_src(ctx, b["src"])
+            cap = inline(ctx, b["caption"]) if b.get("caption") else html.escape(b["alt"])
+            if src is None:
+                out.append(f'<p class="missing">[рисунок не найден: {html.escape(b["src"])}] {cap}</p>')
+            else:
+                figcap = f"<figcaption>{cap}</figcaption>" if cap else ""
+                out.append(f'<figure><img class="shot" src="{html.escape(src, quote=True)}" '
+                           f'alt="{html.escape(b["alt"], quote=True)}">{figcap}</figure>')
         elif t == "hr":
             out.append("<hr>")
     return "\n".join(out)
@@ -114,9 +159,9 @@ def _list(ctx: Ctx, b: dict) -> str:
 
 
 def build_page(*, title: str, version: str, meta_rows: list[tuple[str, str]], blocks: list[dict],
-               resolve_link=None, diagrams=None) -> str:
+               resolve_link=None, diagrams=None, base_dir=None) -> str:
     from . import mdparse
-    ctx = Ctx(resolve_link, diagrams)
+    ctx = Ctx(resolve_link, diagrams, base_dir)
     body = list(blocks)
     head_html = ""
     if body and body[0]["t"] == "h" and body[0]["level"] == 1:

@@ -10,7 +10,7 @@ type: documentation
 project: <project-name>
 repo: <git-url-or-path>
 ref: <branch-or-commit-sha-analyzed>
-stack: <laravel | quarkus | spring | fastapi | vue | mixed>
+stack: <laravel | quarkus | spring | fastapi | vue | dotnet | mixed>
 applies_to: <service >= x.y>
 depends_on: []               # optional, e.g. [payment-api@2.x]
 backend: confluence          # confluence | notion | gdocs
@@ -89,6 +89,7 @@ handler location (`file:line`).
 > - **Spring** — `@RestController` + `@RequestMapping/@GetMapping/…`, `@KafkaListener`, `@Scheduled`.
 > - **FastAPI** — `@app/@router.<method>` decorators, `APIRouter` includes, background tasks, startup/shutdown events.
 > - **Vue.js** *(frontend entry points)* — `vue-router` routes, `main.ts` bootstrap, page/view components, API-client calls to the backend.
+> - **.NET** — ASP.NET Core `[ApiController]` + `[Http*]` actions and minimal-API `Map*` calls, `BackgroundService`/`IHostedService`, queue consumers; **WinForms** *(desktop entry points)* — `Program.cs` bootstrap and operator actions (`Type = UI`: form → control event → handler).
 
 ## 7. Business processes (BPMN)
 

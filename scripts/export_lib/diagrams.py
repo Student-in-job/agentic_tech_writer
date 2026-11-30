@@ -4,9 +4,13 @@ Rendering uses an **installed** Chrome or Edge in headless mode; nothing is inst
 loads a pinned Mermaid build from jsDelivr, so rendering needs network access. Diagram source
 never leaves the machine (it is embedded in a local temp HTML file).
 
+Export rule: a diagram never reaches a document as Mermaid source or as live markup. It is rendered
+here first, checked (`check_labels` — the picture must contain the node labels of the source) and
+only then embedded as a ready-made picture: PNG in DOCX and in PDF.
+
 Outputs per diagram:
-  <name>.svg     standalone vector (explicit width/height)
-  <name>.png     2x raster — what DOCX / Google Docs embed (Google Docs cannot display SVG)
+  <name>.svg     standalone vector (explicit width/height) — published next to the documents
+  <name>.png     2x raster — what DOCX / Google Docs and PDF embed
   <name>.drawio  draw.io file: the rendered diagram as an image object that carries the Mermaid
                  source in `mermaidData`, so draw.io can reopen it in its Mermaid editor
 """
@@ -82,6 +86,7 @@ class Diagram:
     drawio: Path | None = None
     width: int = 0       # CSS px
     height: int = 0
+    missing_labels: tuple = ()   # source labels not found in the rendered picture (see check_labels)
 
 
 def find_browser() -> str:
@@ -173,9 +178,54 @@ def render(d: Diagram, out_dir: Path, browser: str | None = None, cache: bool = 
             if not png_p.exists():
                 raise DiagramError(f"{d.name}: PNG screenshot was not produced.")
         stamp.write_text(digest)
-    dio_p.write_text(to_drawio(d, svg_p.read_text(encoding="utf-8")), encoding="utf-8")
+    svg_xml = svg_p.read_text(encoding="utf-8")
+    try:
+        d.missing_labels = tuple(check_labels(d, svg_xml))   # cached renders are checked too
+    except DiagramError:
+        stamp.unlink(missing_ok=True)                # do not keep a broken picture in the cache
+        raise
+    dio_p.write_text(to_drawio(d, svg_xml), encoding="utf-8")
     d.svg, d.png, d.drawio = svg_p, png_p, dio_p
     return d
+
+
+_LABEL_RE = re.compile(r'[\[\(\{>]\s*"((?:[^"\\]|\\.)*)"\s*[\]\)\}]', re.S)
+_LIST_LABEL_RE = re.compile(r"^\s*`?\s*\d+[.)]\s")
+
+
+def _norm(s: str) -> str:
+    """Comparable form of a label: no markup, no whitespace, no Markdown emphasis."""
+    s = re.sub(r"<[^>]+>", "", html.unescape(s))
+    return re.sub(r"[\s`*_~]+", "", s).lower()
+
+
+def check_labels(d: Diagram, svg_xml: str) -> list[str]:
+    """Export rule: a diagram is embedded as a ready-made picture, so the picture must be complete.
+
+    Compares the quoted node labels of the Mermaid source with the text that actually got rendered.
+    Raises DiagramError when the source has labels but the picture has none of them (the classic
+    cause: a label starting with "1. " / "1) " — Mermaid parses it as a Markdown list and renders an
+    empty node). Returns the labels that are missing when only some are (the caller prints them).
+    """
+    labels = [m.group(1) for m in _LABEL_RE.finditer(d.source)]
+    labels = [lb for lb in labels if _norm(lb)]
+    if not labels:
+        return []
+    rendered = _norm(" ".join(re.findall(r"<text[^>]*>(.*?)</text>", svg_xml, re.S)) +
+                     " ".join(re.findall(r"<foreignObject[^>]*>(.*?)</foreignObject>", svg_xml, re.S)))
+    missing = []
+    for lb in labels:
+        first_line = next((ln for ln in re.split(r"\n|<br\s*/?>", lb) if _norm(ln)), lb)
+        if _norm(first_line)[:24] not in rendered:
+            missing.append(first_line.strip())
+    if len(missing) == len(labels):
+        hint = ""
+        if any(_LIST_LABEL_RE.match(lb) for lb in labels):
+            hint = (' Подписи начинаются с «N. » или «N) » — Mermaid разбирает их как Markdown-список и'
+                    ' оставляет узел пустым; напишите «Шаг N. …».')
+        raise DiagramError(f"{d.name}: схема отрисована без подписей узлов "
+                           f"({len(labels)} из {len(labels)} не найдены в картинке).{hint}")
+    return missing
 
 
 def to_drawio(d: Diagram, svg_xml: str) -> str:

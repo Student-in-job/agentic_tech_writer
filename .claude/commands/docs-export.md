@@ -28,9 +28,41 @@ source of truth — never edit the exported copies.
     diagrams/<diagram>.drawio|.svg   every Mermaid diagram, as draw.io and SVG
 ```
 
+When the operator names a folder that is **not** `docs/<project>/services/<service>/` (for
+example `…/docs/mfo-core/modules/grki`), do not nest the default tree inside it: pass the Drive
+root as the destination and the folder as `--service-dir "<relative path under the destination>"`
+(single-service sources only). Use the same `--service-dir` on the `--links` re-run and on every
+later re-export of that service, otherwise a second copy appears in the default location.
+
 Every document carries its **version** (metadata table, footer, file properties). Documents
-without a number show the schema snapshot or the revision date. Mermaid diagrams are rendered
-to SVG and embedded (as PNG in DOCX — Google Docs cannot display SVG; as vector in PDF).
+without a number show the schema snapshot or the revision date.
+
+### Export rule — diagrams go in as ready-made pictures
+
+A Mermaid diagram never reaches an exported document as source text or as live markup:
+
+1. **Render first.** Every diagram is rendered before the documents are built (SVG + 2x PNG,
+   `scripts/export_lib/diagrams.py`).
+2. **Check the picture.** The rendered picture must contain the node labels of the source. If none
+   of them made it into the picture, the export **stops** with an error naming the diagram; labels
+   that are only partly missing are printed as `! <diagram>: в картинке не найдены подписи …` —
+   treat such a line as a defect and fix the source before publishing.
+3. **Embed the picture.** DOCX **and PDF** embed the pre-rendered PNG. The SVG and draw.io files go
+   to `diagrams/` next to the documents.
+4. **Look at it.** After an export, open at least the pages with diagrams (or render them to an
+   image) before reporting the export as done — a diagram can be syntactically valid and still
+   unreadable.
+
+Known trap: a node label that starts with `1. ` or `1) ` is parsed by Mermaid as a Markdown list and
+the node is drawn **empty**. Write `Шаг 1. …` (see the `diagram-builder` skill).
+
+**Pictures of the document itself** (`![alt](path)` — screenshots) follow the same rule: the file is
+taken from the folder of the source `.md` and embedded in DOCX and PDF; an all-italic line right
+under the picture becomes its caption (otherwise the alt text does). A reference that does not
+resolve to a file **stops the export** with an error naming the document and the missing file
+(`AGENTS.md` → *Images*), also on `--dry-run`. The original files are not altered; a screenshot is
+scaled to at most 100 mm of height in PDF so two of them share a page.
+The Notion / Confluence Markdown bundle does not carry these files yet.
 
 ## Procedure
 

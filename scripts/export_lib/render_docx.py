@@ -1,7 +1,8 @@
 """Render parsed Markdown blocks into a .docx (python-docx). Pure — writes only the given path.
 
 Google Docs opens these files directly. Diagrams are embedded as PNG (Google Docs cannot
-display SVG); the SVG / draw.io sources live in the service's `diagrams/` folder.
+display SVG); the SVG / draw.io sources live in the service's `diagrams/` folder. Pictures the
+document refers to (`![alt](path)`, screenshots) are embedded from the file next to the document.
 """
 from __future__ import annotations
 
@@ -16,9 +17,11 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from . import mdparse
+from .render_html import image_path
 
 FONT, MONO = "Arial", "Courier New"
 PAGE_W_CM = 17.0                                   # A4 minus 2 cm margins
+PIC_H_CM = 21.0                                    # tallest picture that still shares a page with its caption
 ALERTS = {
     "NOTE": ("Примечание", "EAF2FB", "2F6FB5"),
     "TIP": ("Совет", "E8F5E9", "2E7D32"),
@@ -32,10 +35,11 @@ ALERTS = {
 class Ctx:
     """Per-document render context."""
 
-    def __init__(self, doc, resolve_link=None, diagrams=None):
+    def __init__(self, doc, resolve_link=None, diagrams=None, base_dir=None):
         self.doc = doc
         self.resolve_link = resolve_link or (lambda s: (None, None))   # span -> (url, label_override)
         self.diagrams = diagrams or {}                                  # mermaid index -> Diagram
+        self.base_dir = base_dir                                        # folder of the source document
         self.figure = 0
 
 
@@ -97,6 +101,13 @@ def _hyperlink(par, url: str, s: dict, size: float | None):
 
 def add_inline(ctx: Ctx, par, inl: list[dict], size: float | None = None, bold: bool = False):
     for s in inl:
+        if s.get("img"):
+            path = image_path(ctx.base_dir, s["img"])
+            if path is not None:
+                _fit(par.add_run().add_picture(str(path)), PAGE_W_CM, PIC_H_CM)
+            else:
+                _style_run(par.add_run(f"[рисунок не найден: {s['img']}]"), {"i": True}, size, "B3261E")
+            continue
         if not s["text"]:
             continue
         s = dict(s, b=s["b"] or bold)
@@ -150,6 +161,8 @@ def render_blocks(ctx: Ctx, container, blocks: list[dict], size: float = 10.5, i
             _render_alert(ctx, container, b)
         elif t == "mermaid":
             _render_diagram(ctx, container, b)
+        elif t == "image":
+            _render_image(ctx, container, b, size)
         elif t == "hr":
             pass
         first = False
@@ -249,6 +262,32 @@ def _render_alert(ctx: Ctx, container, block: dict):
         container.add_paragraph()
 
 
+def _fit(pic, max_w_cm: float, max_h_cm: float):
+    """Scale an inserted picture down (never up) so that it fits the page."""
+    ratio = min(1.0, Cm(max_w_cm) / pic.width, Cm(max_h_cm) / pic.height)
+    if ratio < 1.0:
+        pic.width, pic.height = int(pic.width * ratio), int(pic.height * ratio)
+
+
+def _render_image(ctx: Ctx, container, block: dict, size: float):
+    path = image_path(ctx.base_dir, block["src"])
+    caption = block.get("caption") or mdparse.parse_inline(block["alt"])
+    p = container.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if path is None:
+        _style_run(p.add_run(f"[рисунок не найден: {block['src']}]"), {"i": True}, size, "B3261E")
+    else:
+        p.paragraph_format.keep_with_next = True
+        _fit(p.add_run().add_picture(str(path)), PAGE_W_CM, PIC_H_CM)
+    if caption:
+        cap = container.add_paragraph()
+        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for sp in caption:
+            if sp.get("img") or not sp["text"]:
+                continue
+            _style_run(cap.add_run(sp["text"]), dict(sp, i=True), 8.5, None if sp.get("code") else "606060")
+
+
 def _render_diagram(ctx: Ctx, container, block: dict):
     d = ctx.diagrams.get(block["index"])
     if d is None or d.png is None:
@@ -258,7 +297,7 @@ def _render_diagram(ctx: Ctx, container, block: dict):
     p = container.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     width_cm = min(PAGE_W_CM, d.width / 96 * 2.54)   # natural size, capped to the page width
-    p.add_run().add_picture(str(d.png), width=Cm(width_cm))
+    _fit(p.add_run().add_picture(str(d.png), width=Cm(width_cm)), PAGE_W_CM, PIC_H_CM)   # a tall diagram stays on one page
     cap = container.add_paragraph()
     cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = cap.add_run(f"Схема {ctx.figure}. {d.title} — исходники: diagrams/{d.name}.svg, "
@@ -318,13 +357,13 @@ def meta_table(ctx: Ctx, rows: list[tuple[str, str]]):
 
 def build_document(path: Path, *, title: str, version: str, meta_rows: list[tuple[str, str]],
                    blocks: list[dict], header: str, author: str = "", resolve_link=None,
-                   diagrams=None) -> Path:
+                   diagrams=None, base_dir=None) -> Path:
     """Write one document. The version is shown in the metadata table, the footer and the file
     properties."""
     doc = _base_document(title, header, f"{title} · версия {version}")
     doc.core_properties.author = author or ""
     doc.core_properties.version = str(version)
-    ctx = Ctx(doc, resolve_link, diagrams)
+    ctx = Ctx(doc, resolve_link, diagrams, base_dir)
     body = list(blocks)
     if body and body[0]["t"] == "h" and body[0]["level"] == 1:
         render_blocks(ctx, doc, [body.pop(0)])

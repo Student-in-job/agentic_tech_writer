@@ -19,6 +19,9 @@ Layout written under the destination (one tree per service):
         <Type>/<document>.<ext>               one folder per document type (API, Architecture, …)
         diagrams/<diagram>.drawio|.svg        diagram sources
 
+  --service-dir REL   put a single service's tree into <destination>/REL/ instead of the
+                      default docs/<project>/services/<service>/ (e.g. docs/mfo-core/modules/grki).
+
 What each type does:
   gdocs       builds .docx (Google Docs opens them natively) and copies the tree into the
               synced Drive folder. Links between documents need Drive URLs, which only exist
@@ -186,6 +189,25 @@ def attach_diagrams(doc: Doc):
                 name = f"{doc.stem}-{b['index']:02d}-{slug(kind)}"
                 doc.diagrams[b["index"]] = dg.Diagram(name=name, kind=kind, title=heading, source=b["text"])
     walk(doc.blocks)
+
+
+def missing_images(doc: Doc) -> list[str]:
+    """Local pictures the document refers to (`![alt](path)`) that are not on disk."""
+    from export_lib.render_html import image_path
+    found: list[str] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            src = node.get("src") if node.get("t") == "image" else node.get("img")
+            if src and not re.match(r"^(https?|data):", src, re.I) and image_path(doc.path.parent, src) is None:
+                found.append(src)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(doc.blocks)
+    return found
 
 
 # ------------------------------------------------------------------ destination
@@ -381,13 +403,21 @@ def export(args) -> int:
     if not args.dry_run and stage.exists():
         shutil.rmtree(stage, ignore_errors=True)      # staging is rebuilt from scratch every run
 
+    # --service-dir: put the (single) service tree somewhere other than docs/<project>/services/<service>/
+    service_dir = (args.service_dir or "").replace("\\", "/").strip("/")
+    if service_dir:
+        if len(services) != 1:
+            sys.exit("--service-dir needs a single service as the source (a project exports several trees).")
+        if service_dir.startswith("..") or "/../" in f"/{service_dir}/" or ":" in service_dir:
+            sys.exit("--service-dir must be a relative path under the destination.")
+
     for service in services:
         docs = all_docs[service]
         if not docs:
             manifest["skipped"].append({"service": service, "reason": "no approved documents"})
             print(f"skip  {service}: no approved documents (only a service card)")
             continue
-        base = f"docs/{project}/services/{service}"
+        base = service_dir or f"docs/{project}/services/{service}"
         sdir_key = f"docs/services/{service}"
         entry = {"service": service, "root": base, "documents": [], "diagrams": [], "index": None}
         for d in docs:
@@ -401,6 +431,11 @@ def export(args) -> int:
               f"{sum(len(d.diagrams) for d in docs)} diagram(s)  ->  {base}/")
         for d in docs:
             print(f"  {d.dest_rel(base, ext)[len(base) + 1:]:55} {d.version}")
+        # AGENTS.md → Images: a picture reference that does not resolve to a file stops the export
+        broken = [(d, src) for d in docs for src in missing_images(d)]
+        if broken:
+            sys.exit("\nexport stopped — picture file(s) not found (AGENTS.md → Images):\n"
+                     + "\n".join(f"  {d.key}: {src}" for d, src in broken))
         if args.dry_run:
             continue
 
@@ -410,6 +445,9 @@ def export(args) -> int:
             for g in d.diagrams.values():
                 browser = browser or dg.find_browser()
                 dg.render(g, STAGING / "_diagram-cache" / service, browser)
+                if g.missing_labels:                 # export rule: the picture must carry its labels
+                    print(f"  ! {g.name}: в картинке не найдены подписи: "
+                          + "; ".join(s[:40] for s in g.missing_labels[:5]))
                 ddir.mkdir(parents=True, exist_ok=True)
                 for src, suffix in ((g.drawio, ".drawio"), (g.svg, ".svg")):
                     out = ddir / f"{g.name}{suffix}"
@@ -582,11 +620,12 @@ def build_one(kind: str, out: Path, doc, project: str, today: str, resolver, ind
         render_docx.build_document(out, title=doc.title, version=doc.version, meta_rows=rows,
                                    blocks=doc.blocks, header=f"{project} / {doc.service}",
                                    author=str(doc.meta.get("author") or ""), resolve_link=resolver,
-                                   diagrams=doc.diagrams)
+                                   diagrams=doc.diagrams, base_dir=doc.path.parent if getattr(doc, "path", None) else None)
     elif kind == "pdf":
         from export_lib import render_html
         page = render_html.build_page(title=doc.title, version=doc.version, meta_rows=rows,
-                                      blocks=doc.blocks, resolve_link=resolver, diagrams=doc.diagrams)
+                                      blocks=doc.blocks, resolve_link=resolver, diagrams=doc.diagrams,
+                                      base_dir=doc.path.parent if getattr(doc, "path", None) else None)
         html_path = out.with_suffix(".html")
         html_path.write_text(page, encoding="utf-8")
         if out.exists():
@@ -625,6 +664,9 @@ def main() -> int:
     ap.add_argument("--links", help="JSON {dest path: {id, url}} with resolved URLs of exported files")
     ap.add_argument("--prune", action="store_true",
                     help="remove files written by an earlier export that are no longer produced")
+    ap.add_argument("--service-dir",
+                    help="relative folder under the destination for the service tree, instead of "
+                         "docs/<project>/services/<service>/ (single-service source only)")
     args = ap.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8")

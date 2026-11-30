@@ -96,7 +96,8 @@ local_documentation/
 ## Supported stacks & diagrams
 
 - **Code stacks** (entry-point / endpoint analysis): PHP **Laravel**, Java **Quarkus**,
-  Java **Spring**, Python **FastAPI**, TypeScript **Vue.js** (frontend entry points).
+  Java **Spring**, Python **FastAPI**, TypeScript **Vue.js** (frontend entry points),
+  C# **.NET** (ASP.NET Core, Worker Service, WinForms).
 - **Mandatory diagrams** (Mermaid): **Context/C4**, **Block**, **BPMN**
   (flowchart approximation or embedded `.bpmn`), **Sequence**, **Flow/State**.
 
