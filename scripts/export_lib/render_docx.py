@@ -360,9 +360,13 @@ def build_document(path: Path, *, title: str, version: str, meta_rows: list[tupl
                    diagrams=None, base_dir=None) -> Path:
     """Write one document. The version is shown in the metadata table, the footer and the file
     properties."""
-    doc = _base_document(title, header, f"{title} · версия {version}")
+    vfull = str(version)
+    # DOCX core property `version` has a hard 255-char limit; the footer must stay short too.
+    # The full value is preserved in the metadata table (meta_rows), so clamp only these two.
+    vshort = vfull if len(vfull) <= 80 else vfull[:79].rstrip() + "…"
+    doc = _base_document(title, header, f"{title} · версия {vshort}")
     doc.core_properties.author = author or ""
-    doc.core_properties.version = str(version)
+    doc.core_properties.version = vfull[:255]
     ctx = Ctx(doc, resolve_link, diagrams, base_dir)
     body = list(blocks)
     if body and body[0]["t"] == "h" and body[0]["level"] == 1:
